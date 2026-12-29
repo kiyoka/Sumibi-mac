@@ -37,9 +37,23 @@ final class ConversionTests: XCTestCase {
         let alternatives = PromptBuilder.systemMessage(
             for: ConversionRequest(source: "ohayou", mode: .alternatives, currentConversion: "おはよう")
         )
+        XCTAssertTrue(first.contains("ひらがな・ローマ字と英語"))
         XCTAssertTrue(first.contains("1件だけ"))
         XCTAssertTrue(alternatives.contains("最大12件"))
-        XCTAssertTrue(PromptBuilder.userMessage(for: ConversionRequest(source: "ohayou")).contains("ohayou"))
+        XCTAssertTrue(PromptBuilder.userMessage(for: ConversionRequest(source: "ohayou")).contains("おはよう"))
+    }
+
+    func testPromptBuilderPreconvertsRomajiWhilePreservingEnglishAndTypos() throws {
+        let request = ConversionRequest(source: "kore wo change shimasit")
+        let userMessage = PromptBuilder.userMessage(for: request)
+        XCTAssertTrue(userMessage.contains("変換対象：\nこれ を change shimasit"))
+        // 元の ConversionRequest.source は変更されない。
+        XCTAssertEqual(request.source, "kore wo change shimasit")
+
+        // OpenAICompatibleClient が実際に送信するJSON本文にも事前変換後の文字列が入る。
+        let bodyData = try OpenAICompatibleClient.requestBody(for: request, model: "local-model")
+        let body = try XCTUnwrap(String(data: bodyData, encoding: .utf8))
+        XCTAssertTrue(body.contains("これ を change shimasit"))
     }
 
     func testDecoderAcceptsTheShapesModelsActuallyReturn() {

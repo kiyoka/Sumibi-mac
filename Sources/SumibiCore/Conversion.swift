@@ -138,10 +138,11 @@ public enum ConversionLimit {
 }
 
 /// LLMへ渡すメッセージを組み立てる。文面はSumibi-iOSの`OpenAICompatibleClient`に合わせる。コードは共有しない。
+/// 変換対象のローマ字はEmacs版Sumibi PR #99（Issue #97）と同じ規則でひらがなへ事前変換してから渡す。
 public enum PromptBuilder {
     public static func systemMessage(for request: ConversionRequest) -> String {
         """
-        あなたはローマ字と英語を、通常は自然な日本語へ変換するIMEです。ユーザーによる追加の変換指示で出力言語が指定された場合は、その言語へ翻訳してください。
+        あなたはひらがな・ローマ字と英語を、通常は自然な日本語へ変換するIMEです。ユーザーによる追加の変換指示で出力言語が指定された場合は、その言語へ翻訳してください。
         Markdown記法、URL、固有名詞は可能な限り維持してください。
         入力にない情報は追加しないでください。
         \(userDictionaryInstructions(for: request))
@@ -152,7 +153,8 @@ public enum PromptBuilder {
     }
 
     public static func userMessage(for request: ConversionRequest) -> String {
-        """
+        let preparedSource = RomajiToHiragana.convertPreservingEnglish(request.source)
+        return """
         周辺文脈：
 
 
@@ -160,7 +162,7 @@ public enum PromptBuilder {
         \(request.currentConversion ?? "なし")
 
         変換対象：
-        \(request.source)
+        \(preparedSource)
         """
     }
 
