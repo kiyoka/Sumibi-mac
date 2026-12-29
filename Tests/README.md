@@ -5,7 +5,9 @@
 - `RomajiToHiraganaTests`（8件）：Emacs版Sumibi PR #99（Issue #97）と同一のローマ字→ひらがな変換テーブル（母音・子音・拗音・促音・撥音・長音・訓令式/ヘボン式バリアント・濁音/半濁音・大文字小文字）、1文字でも変換できない単語（タイプミス・数字・記号混じり）の全体保持、SCOWL 2020.12.07由来3,679語の英単語保持、スペース・改行を含む混在文の変換を確認。
 - `ConversionTests`：`PromptBuilder.userMessage` および `OpenAICompatibleClient.requestBody` へ事前変換後の文字列が渡され、英単語・タイプミスが保持されること、および元の `ConversionRequest.source` が変更されないことを確認。
 
-2026-12-29、基準main `758dae7` から分離した #82 作業版で通常構成（`swift test`）・開発構成（`SUMIBI_DEVELOPMENT_FEATURES=1 swift test`）ともに Core 124件・IME 250件（計374件）を実行し、両構成とも373件成功、実60秒タイムアウト1件は明示スキップ（実API・実キー未使用）。実機確認は別途実施予定。
+2026-12-29、基準main `758dae7` から分離した #82 作業版で通常構成（`swift test`）・開発構成（`SUMIBI_DEVELOPMENT_FEATURES=1 swift test`）ともに Core 124件・IME 250件（計374件）を実行し、両構成とも373件成功、実60秒タイムアウト1件は明示スキップ（実API・実キー未使用）。
+
+同日、利用者のABCへの切り替え確認後に旧プロセスを終了し、開発署名した #82 の通常版へ入れ替え・再起動した（導入後の構成・署名検査に成功）。利用者が LM Studio（接続先「その他」）で実機確認し、`watashi no namae ha nishiyama desu` → 「私の名前は西山です」、英単語・タイプミス混じりの `kore wo change shimasit` → 「これを変えました」、および追加候補での記号選択が正しく動作することを確認した（OpenAI・Google など全接続先・全アプリでの確認済みとは扱わない）。
 
 ## 同一プロバイダーでの自動判定と変換（#76）
 

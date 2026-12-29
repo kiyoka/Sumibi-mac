@@ -73,7 +73,7 @@
   対策として `lastMarkedStart`・`isMarkedTextAlreadyCommitted` による二重確定抑止、挿入前の確定フラグ設定、アンカー直後の重複検出と誤再アンカー拒否、未確定範囲露出時の置換拒否、および置換後検証における追記カーソル位置の不一致（`.mismatch`）検出を追加した。
   通常・開発両構成でCore 111件＋IME 248件＝359件（358件成功、実60秒タイムアウト1件スキップ）を確認した。
   実機更新後、利用者がGoogle Chrome上のX（x.com）投稿入力フォームにて、Ctrl+J変換で何度変換しても重複が再現しないこと、Esc取消および追加入力が正常に動作すること、Decisions自動変換も期待通り動作することを確認した（X上のUndoはWebフォーム側の履歴動作により直前入力文章への復帰となることを確認）。
-- #82ブランチ（2026-12-29）：Emacs版Sumibi PR #99（Issue #97）と同一のローマ字→ひらがな事前変換を[RomajiToHiragana](../Sources/SumibiCore/RomajiToHiragana.swift)とSCOWL 2020.12.07由来の[EnglishWordsDictionary](../Sources/SumibiCore/EnglishWordsDictionary.swift)（3,679語、Public Domain）として追加し、[PromptBuilder](../Sources/SumibiCore/Conversion.swift)でLLM送信前に常時適用する対応。英単語と変換不可語（タイプミス・数字・記号混じり等）は元のまま保持し、入力先の原文や`ConversionRequest.source`自体は変更しない。通常・開発両構成でCore 124件＋IME 250件＝374件（373件成功、実60秒タイムアウト1件スキップ）を確認した（実機確認は別途実施予定）。
+- #82ブランチ（2026-12-29）：Emacs版Sumibi PR #99（Issue #97）と同一のローマ字→ひらがな事前変換を[RomajiToHiragana](../Sources/SumibiCore/RomajiToHiragana.swift)とSCOWL 2020.12.07由来の[EnglishWordsDictionary](../Sources/SumibiCore/EnglishWordsDictionary.swift)（3,679語、Public Domain）として追加し、[PromptBuilder](../Sources/SumibiCore/Conversion.swift)でLLM送信前に常時適用する対応。英単語と変換不可語（タイプミス・数字・記号混じり等）は元のまま保持し、入力先の原文や`ConversionRequest.source`自体は変更しない。通常・開発両構成でCore 124件＋IME 250件＝374件（373件成功、実60秒タイムアウト1件スキップ）を確認した。実機更新後、利用者がLM Studio（接続先「その他」）にて、`watashi no namae ha nishiyama desu` → 「私の名前は西山です」、`kore wo change shimasit` → 「これを変えました」、および追加候補からの記号選択が正しく動作することを確認した（全接続先・全アプリの確認済みとはしない）。
 - #15の実署名・公証は0.4／build 4／arm64の検証用pkg。0.9.0の配布物やWindows用成果物ではない。
 
 ## 保守
