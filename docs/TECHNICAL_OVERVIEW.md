@@ -124,7 +124,7 @@ flowchart TB
 | 自動変換の同意・閾値・回数上限・累積HTTP回数 | DecisionsCoordinator、AmbientConversionLifecycle | DecisionsSettingsStore → UserDefaults。上限は請求額ではない（変換APIの利用統計とは別管理） |
 | APIキー | APIKeyStoreから送信先エンドポイント別に通信設定へ読み出す。画面は短い伏せ字 | Keychainのみ（`account = "endpoint:<url>"`、端末限定・同期無効）。旧`default`キーは元の所有エンドポイントにのみ移行。HTTP認証ヘッダーで送信し、別接続先・本文・ログへ混ぜない |
 | 判定対象の入力状態 | 自動変換の固定窓と未送信バッチ | DecisionsへID付き入力状態とpredicate質問を送る。変換APIとは別通信・別課金。判定にはユーザー辞書を添付しない |
-| LLM要求 | 原文、追加候補時の現在結果、登録ユーザー辞書 | ConversionCoordinatorが文字数・接続先・キー・送信同意を確認後に送信。周辺文脈・文体は未実装 |
+| LLM要求 | 原文（送信前にひらがなへ事前変換。英単語・変換不可語は保持）、追加候補時の現在結果、登録ユーザー辞書 | ConversionCoordinatorが文字数・接続先・キー・送信同意を確認後に送信。周辺文脈・文体は未実装（ひらがな事前変換は#82作業版） |
 | 中黒・Mozc・Sudachi索引 | 追加候補成功時だけローカル補完 | バンドル資産を読む。索引全体をAPIへ送らず、追加通信もしない。API失敗のオフライン代替ではない |
 | 一時デバッグの本文 | 明示オン時のみメモリ表示、再起動後オフ。オフ・設定変更・次の試行等で破棄 | ログ・UserDefaults・ファイルへ保存しない。mainとPR #66の表示範囲の差を区別する |
 | 診断ログ | DiagnosticLogへ固定分類・数値だけを渡す | OSログへ出力。通常は失敗分類、詳細ログ有効時は数値も含む。本文・キー・URL・生応答・アプリ名は出さない |
@@ -156,7 +156,7 @@ Runtimeは状態機械・範囲追跡・通信・候補表示と、最新コン�
 1. 状態機械が原文を保持して要求IDを発行する。
 2. [InputEffectApplier](../Sources/SumibiIME/InputEffectApplier.swift)が原文を通常文字として確定し、置換範囲を記録する。コントローラー再作成やDOM更新で入力先がすでに未確定文字列を確定している場合（`lastMarkedStart`位置に同一文字列が存在し未確定範囲が終了している場合）は二重挿入をスキップする。また再入による二重確定を防ぐため、挿入呼び出し前に確定フラグを立てる。未確定のまま送信する方式ではない。
 3. 保存済みユーザー辞書を付け、[ConversionCoordinator](../Sources/SumibiIME/Conversion/ConversionCoordinator.swift)が文字数・送信先・APIキー・送信同意を確認する。
-4. [OpenAICompatibleClient](../Sources/SumibiCore/OpenAICompatibleClient.swift)がURLSessionで非同期通信する。応答保存はMainActorへ戻す。
+4. [OpenAICompatibleClient](../Sources/SumibiCore/OpenAICompatibleClient.swift)がURLSessionで非同期通信する。送信メッセージ組み立て時に[PromptBuilder](../Sources/SumibiCore/Conversion.swift)が[RomajiToHiragana](../Sources/SumibiCore/RomajiToHiragana.swift)とSCOWL 2020.12.07由来の[EnglishWordsDictionary](../Sources/SumibiCore/EnglishWordsDictionary.swift)（3,679語）でローマ字をひらがなへ事前変換する（英単語および1文字でも変換できない単語は元のまま保持し、入力先の原文やローカル記号検索用の`source`は書き換えない。`#82`作業版）。応答保存はMainActorへ戻す。
 5. 要求IDと入力先の対象を照合し、成功なら原文の範囲を結果で置換する。置換後も[AmbientResultVerification](../Sources/SumibiIME/Conversion/AmbientResultApplier.swift)と[ConversionResultVerifier](../Sources/SumibiIME/Conversion/ConversionResultVerifier.swift)により入力先の反映結果を検証する。万一入力先が置換ではなく末尾追記した場合（カーソルが原文＋結果分進んだ場合）も検証を沈黙中断せず不一致（`.mismatch`）として検出・通知する。失敗なら原文を残して待機入力の処理を再開する。
 
 [ConversionLifecycle](../Sources/SumibiIME/Conversion/ConversionLifecycle.swift)は一つの通信タスク、応答、反映待ちタイマーを所有する。入力先が一時的に無効なら0.25秒間隔で最大240回、応答の**反映先**を探す。これはAPIの再送ではない。照合後に応答を一度だけ取り出し、待機キーが次の要求を始める前に旧タスク・タイマーを解除する。通信のタイムアウト設定は60秒で、反映待ちの上限とは別である。
