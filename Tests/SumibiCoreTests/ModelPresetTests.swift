@@ -88,12 +88,38 @@ final class ModelPresetTests: XCTestCase {
             XCTAssertNil(json["reasoning_effort"])
             XCTAssertNil(json["verbosity"])
             XCTAssertNil(json["temperature"])
+            XCTAssertNil(json["max_tokens"])
+            XCTAssertNil(json["frequency_penalty"])
         }
     }
 
-    private func body(model: String, endpoint: URL = URL(string: ProviderConfiguration.defaultEndpoint)!) throws -> [String: Any] {
+    func testLocalEndpointsSetSafeTokenLimitsAndAlternativesFrequencyPenalty() throws {
+        for rawEndpoint in ["http://localhost:1234/v1", "http://127.0.0.1:1234/v1", "http://[::1]:1234/v1"] {
+            let endpoint = try XCTUnwrap(URL(string: rawEndpoint))
+            let first = try body(model: "sumibi-gemma4-6bit-64e", endpoint: endpoint,
+                                 request: ConversionRequest(source: "jituunnyou", mode: .first))
+            XCTAssertEqual(first["max_tokens"] as? Int, 256)
+            XCTAssertNil(first["frequency_penalty"])
+            XCTAssertNil(first["reasoning_effort"])
+
+            let longFirst = try body(model: "sumibi-gemma4-6bit-64e", endpoint: endpoint,
+                                     request: ConversionRequest(source: String(repeating: "a", count: 200), mode: .first))
+            XCTAssertEqual(longFirst["max_tokens"] as? Int, 528)
+
+            let alternatives = try body(model: "sumibi-gemma4-6bit-64e", endpoint: endpoint,
+                                        request: ConversionRequest(source: "jituunnyou", mode: .alternatives))
+            XCTAssertEqual(alternatives["max_tokens"] as? Int, 512)
+            XCTAssertEqual(alternatives["frequency_penalty"] as? Double, 0.3)
+        }
+    }
+
+    private func body(
+        model: String,
+        endpoint: URL = URL(string: ProviderConfiguration.defaultEndpoint)!,
+        request: ConversionRequest = ConversionRequest(source: "ohayou")
+    ) throws -> [String: Any] {
         let data = try OpenAICompatibleClient.requestBody(
-            for: ConversionRequest(source: "ohayou"),
+            for: request,
             model: model,
             endpoint: endpoint
         )

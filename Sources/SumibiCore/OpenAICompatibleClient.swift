@@ -30,10 +30,15 @@ public struct OpenAICompatibleClient: ConversionService {
         let reasoningEffort: String?
         let verbosity: String?
         let temperature: Double?
+        /// ローカルLLM（localhost等）の無限反復タイムアウト防止用。リモート接続先には付けない。
+        let maxTokens: Int?
+        let frequencyPenalty: Double?
 
         enum CodingKeys: String, CodingKey {
             case model, messages, verbosity, temperature
             case reasoningEffort = "reasoning_effort"
+            case maxTokens = "max_tokens"
+            case frequencyPenalty = "frequency_penalty"
         }
     }
 
@@ -163,14 +168,15 @@ public struct OpenAICompatibleClient: ConversionService {
         )
     }
 
-    /// 要求の本文。接続先とモデルに応じて推論設定(`reasoning_effort`、`verbosity`、`temperature`)を付ける。
+    /// 要求の本文。接続先とモデルに応じて推論設定(`reasoning_effort`、`verbosity`、`temperature`)や
+    /// ローカル接続向けの暴走防止設定(`max_tokens`、`frequency_penalty`)を付ける。
     /// OpenAI専用の設定値をGoogleや任意の互換サーバーへ無条件に流用しない。
     static func requestBody(
         for request: ConversionRequest,
         model: String,
         endpoint: URL = URL(string: ProviderConfiguration.defaultEndpoint)!
     ) throws -> Data {
-        let options = requestOptions(for: model, endpoint: endpoint)
+        let options = requestOptions(for: model, endpoint: endpoint, request: request)
         return try JSONEncoder().encode(
             ChatRequest(
                 model: model,
@@ -180,28 +186,51 @@ public struct OpenAICompatibleClient: ConversionService {
                 ],
                 reasoningEffort: options.reasoningEffort,
                 verbosity: options.verbosity,
-                temperature: options.temperature
+                temperature: options.temperature,
+                maxTokens: options.maxTokens,
+                frequencyPenalty: options.frequencyPenalty
             )
         )
     }
 
+    private struct RequestOptions {
+        var reasoningEffort: String? = nil
+        var verbosity: String? = nil
+        var temperature: Double? = nil
+        var maxTokens: Int? = nil
+        var frequencyPenalty: Double? = nil
+    }
+
     private static func requestOptions(
         for model: String,
-        endpoint: URL
-    ) -> (reasoningEffort: String?, verbosity: String?, temperature: Double?) {
-        switch endpoint.host()?.lowercased() {
+        endpoint: URL,
+        request: ConversionRequest
+    ) -> RequestOptions {
+        guard let host = endpoint.host()?.lowercased() else { return RequestOptions() }
+        switch host {
         case "generativelanguage.googleapis.com":
             guard let gemini = GeminiModelOption(model: model) else {
-                return (nil, nil, nil)
+                return RequestOptions()
             }
-            return (gemini.reasoningEffort, nil, gemini.temperature)
+            return RequestOptions(reasoningEffort: gemini.reasoningEffort, temperature: gemini.temperature)
         case "api.openai.com":
             guard let preset = ModelPreset(model: model) else {
-                return (nil, nil, nil)
+                return RequestOptions()
             }
-            return (preset.reasoningEffort, preset.verbosity, nil)
+            return RequestOptions(reasoningEffort: preset.reasoningEffort, verbosity: preset.verbosity)
         default:
-            return (nil, nil, nil)
+            guard ProviderConfiguration.isLocalHost(host) else {
+                return RequestOptions()
+            }
+            // ローカルLLMで候補の無限反復によるタイムアウトを防ぐため、出力トークン上限と反復ペナルティを付ける。
+            switch request.mode {
+            case .first:
+                let limit = max(256, min(1_024, request.source.count * 2 + 128))
+                return RequestOptions(maxTokens: limit)
+            case .alternatives:
+                let limit = max(512, min(1_024, request.source.count * 2 + 256))
+                return RequestOptions(maxTokens: limit, frequencyPenalty: 0.3)
+            }
         }
     }
 

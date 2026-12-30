@@ -50,10 +50,31 @@ final class ConversionTests: XCTestCase {
         // 元の ConversionRequest.source は変更されない。
         XCTAssertEqual(request.source, "kore wo change shimasit")
 
+        // 句読点付き長文ローマ字もひらがなへ事前変換される。
+        let punctuated = ConversionRequest(source: "gennzai,jituunnyouwokokoromiteimasu.")
+        XCTAssertTrue(
+            PromptBuilder.userMessage(for: punctuated)
+                .contains("変換対象：\nげんざい,じつうんようをこころみています.")
+        )
+
         // OpenAICompatibleClient が実際に送信するJSON本文にも事前変換後の文字列が入る。
         let bodyData = try OpenAICompatibleClient.requestBody(for: request, model: "local-model")
         let body = try XCTUnwrap(String(data: bodyData, encoding: .utf8))
         XCTAssertTrue(body.contains("これ を change shimasit"))
+    }
+
+    func testDecoderRecoversCompletedCandidatesFromTruncatedJSON() {
+        let truncated = #"{"candidates":["実運用","実運用","じつうんよう","\"引用\"テスト","実運"#
+        XCTAssertEqual(
+            CandidateDecoder.decode(truncated),
+            ["実運用", "実運用", "じつうんよう", "\"引用\"テスト"]
+        )
+        XCTAssertEqual(
+            CandidateDecoder.normalize(CandidateDecoder.decode(truncated), limit: 12),
+            ["実運用", "じつうんよう", "\"引用\"テスト"]
+        )
+        // 1件目も完結していない壊れたJSONは、生JSONを候補として返さない。
+        XCTAssertEqual(CandidateDecoder.decode(#"{"candidates":["実運"#), [])
     }
 
     func testDecoderAcceptsTheShapesModelsActuallyReturn() {

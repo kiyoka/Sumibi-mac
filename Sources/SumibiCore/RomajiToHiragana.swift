@@ -61,8 +61,11 @@ public enum RomajiToHiragana {
         "-": "ー",
     ]
 
-    /// 空白区切りの各単語に対して、英単語を保持しつつローマ字→ひらがな変換を行う。
-    /// スペース・タブ・改行などの空白区切り自体はそのまま維持する。
+    /// 空白・句読点・括弧で区切られた各単語に対して、英単語を保持しつつローマ字→ひらがな変換を行う。
+    ///
+    /// - 空白・改行・句読点・括弧の区切り自体はそのまま維持する。
+    /// - URL・メールアドレス・ファイルパス・識別子（`://`、`@`、`/`、`\`、`_` を含む語）や
+    ///   ドメイン・拡張子（`sumibi.org`、`Conversion.swift`、`foo.ai` 等）は誤変換を避けて保護する。
     public static func convertPreservingEnglish(_ text: String) -> String {
         guard !text.isEmpty else { return text }
         var output = ""
@@ -73,7 +76,7 @@ public enum RomajiToHiragana {
             let character = text[index]
             if character.isWhitespace {
                 if let start = tokenStart {
-                    output += convert(String(text[start..<index]), preserveEnglish: true)
+                    output += convertChunk(String(text[start..<index]))
                     tokenStart = nil
                 }
                 output.append(character)
@@ -83,9 +86,81 @@ public enum RomajiToHiragana {
             index = text.index(after: index)
         }
         if let start = tokenStart {
-            output += convert(String(text[start..<text.endIndex]), preserveEnglish: true)
+            output += convertChunk(String(text[start..<text.endIndex]))
         }
         return output
+    }
+
+    private static let punctuationDelimiters: Set<Character> = [
+        ",", ";", "!", "?", "(", ")", "[", "]", "{", "}", "\"", "'",
+        "、", "。", "，", "．", "！", "？", "；", "：",
+        "（", "）", "「", "」", "『", "』", "【", "】", "〈", "〉", "《", "》", "〔", "〕",
+        "…", "・",
+    ]
+
+    private static func convertChunk(_ chunk: String) -> String {
+        // URL・メールアドレス・パス・スネークケース等の識別子は丸ごと保持する。
+        if chunk.contains("://") || chunk.contains(where: { "@/\\_".contains($0) }) {
+            return chunk
+        }
+        var output = ""
+        output.reserveCapacity(chunk.count)
+        var segmentStart: String.Index?
+        var index = chunk.startIndex
+        while index < chunk.endIndex {
+            let character = chunk[index]
+            if punctuationDelimiters.contains(character) {
+                if let start = segmentStart {
+                    output += convertDotAwareSegment(String(chunk[start..<index]))
+                    segmentStart = nil
+                }
+                output.append(character)
+            } else if segmentStart == nil {
+                segmentStart = index
+            }
+            index = chunk.index(after: index)
+        }
+        if let start = segmentStart {
+            output += convertDotAwareSegment(String(chunk[start..<chunk.endIndex]))
+        }
+        return output
+    }
+
+    /// 句点や三点リーダーとしての先頭・末尾の`.`を分離しつつ、ドメインや拡張子は保護して変換する。
+    private static func convertDotAwareSegment(_ segment: String) -> String {
+        guard segment.contains(".") else {
+            return convert(segment, preserveEnglish: true)
+        }
+        let leadingDots = segment.prefix(while: { $0 == "." })
+        let withoutLeading = segment.dropFirst(leadingDots.count)
+        let trailingDotsCount = withoutLeading.reversed().prefix(while: { $0 == "." }).count
+        let core = String(withoutLeading.dropLast(trailingDotsCount))
+        let trailingDots = String(repeating: ".", count: trailingDotsCount)
+
+        guard !core.isEmpty else { return segment }
+        guard core.contains(".") else {
+            return String(leadingDots) + convert(core, preserveEnglish: true) + trailingDots
+        }
+
+        // 内部に`.`を含む場合（例: `sumibi.org`, `foo.ai`, `Conversion.swift` vs `watashidesu.kyouha`）。
+        // すべての部分が英単語辞書外の純粋なローマ字で変換可能、かつ末尾部分が4文字以上のときだけ文連結とみなす。
+        let parts = core.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard let last = parts.last, last.count >= 4, parts.allSatisfy({ !$0.isEmpty }) else {
+            return segment
+        }
+        var convertedParts: [String] = []
+        convertedParts.reserveCapacity(parts.count)
+        for part in parts {
+            if EnglishWordsDictionary.contains(part) {
+                return segment
+            }
+            let converted = convert(part, preserveEnglish: false)
+            if converted == part {
+                return segment
+            }
+            convertedParts.append(converted)
+        }
+        return String(leadingDots) + convertedParts.joined(separator: ".") + trailingDots
     }
 
     /// 単一トークンのローマ字文字列をひらがなに変換する。

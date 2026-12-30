@@ -124,6 +124,12 @@ public enum ProviderConfigurationProblem: Equatable, Sendable {
 extension ProviderConfiguration {
     private static let localHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
 
+    /// 手元のローカルサーバー（LM Studio等）を指すホストか。
+    public static func isLocalHost(_ host: String) -> Bool {
+        let normalized = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        return localHosts.contains(normalized)
+    }
+
     /// 入力内容の問題を返す。空なら保存してよい。
     public func problems() -> [ProviderConfigurationProblem] {
         var problems: [ProviderConfigurationProblem] = []
@@ -136,7 +142,7 @@ extension ProviderConfiguration {
                 break
             case "http":
                 // 手元で動かすLLMサーバーを試せるよう、localhostに限り許す。
-                if !Self.localHosts.contains(host.lowercased()) { problems.append(.endpointInsecure) }
+                if !Self.isLocalHost(host) { problems.append(.endpointInsecure) }
             case let scheme?:
                 problems.append(.endpointUnsupportedScheme(scheme))
             case nil:

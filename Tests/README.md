@@ -2,12 +2,13 @@
 
 ## ローマ字→ひらがな事前変換（#82）
 
-- `RomajiToHiraganaTests`（8件）：Emacs版Sumibi PR #99（Issue #97）と同一のローマ字→ひらがな変換テーブル（母音・子音・拗音・促音・撥音・長音・訓令式/ヘボン式バリアント・濁音/半濁音・大文字小文字）、1文字でも変換できない単語（タイプミス・数字・記号混じり）の全体保持、SCOWL 2020.12.07由来3,679語の英単語保持、スペース・改行を含む混在文の変換を確認。
-- `ConversionTests`：`PromptBuilder.userMessage` および `OpenAICompatibleClient.requestBody` へ事前変換後の文字列が渡され、英単語・タイプミスが保持されること、および元の `ConversionRequest.source` が変更されないことを確認。
+- `RomajiToHiraganaTests`（9件）：Emacs版Sumibi PR #99（Issue #97）と同一のローマ字→ひらがな変換テーブル（母音・子音・拗音・促音・撥音・長音・訓令式/ヘボン式バリアント・濁音/半濁音・大文字小文字）、1文字でも変換できない単語（タイプミス・数字・記号混じり）の全体保持、SCOWL 2020.12.07由来3,679語の英単語保持、スペース・改行・句読点・括弧を含む混在文の変換（`gennzai,jituunnyouwokokoromiteimasu.` 等）、および URL・メール・ドメイン・拡張子・スネークケースの保護を確認。
+- `ConversionTests`：`PromptBuilder.userMessage` および `OpenAICompatibleClient.requestBody` へ事前変換後の文字列（句読点付き長文含む）が渡され、英単語・タイプミスが保持されること、元の `ConversionRequest.source` が変更されないこと、および `CandidateDecoder.decode` が `max_tokens` 等で途中切れした `"candidates"` JSON から完結済みの候補だけを回収し壊れた JSON 文字列を返さないことを確認。
+- `ModelPresetTests`：ローカルホスト（`localhost` / `127.0.0.1` / `::1`）接続時のみ `max_tokens`（初回は入力長に応じ 256〜1,024、追加候補は 512〜1,024）と追加候補時の `frequency_penalty: 0.3` を付与し、OpenAI・Google・リモートカスタム接続先へは付与しないことを確認。
 
-2026-12-29、基準main `758dae7` から分離した #82 作業版で通常構成（`swift test`）・開発構成（`SUMIBI_DEVELOPMENT_FEATURES=1 swift test`）ともに Core 124件・IME 250件（計374件）を実行し、両構成とも373件成功、実60秒タイムアウト1件は明示スキップ（実API・実キー未使用）。
+2026-12-30、基準main `758dae7` から分離した #82 作業版で通常構成（`swift test`）・開発構成（`SUMIBI_DEVELOPMENT_FEATURES=1 swift test`）ともに Core 127件・IME 250件（計377件）を実行し、両構成とも376件成功、実60秒タイムアウト1件は明示スキップ（実API・実キー未使用）。
 
-同日、利用者のABCへの切り替え確認後に旧プロセスを終了し、開発署名した #82 の通常版へ入れ替え・再起動した（導入後の構成・署名検査に成功）。利用者が LM Studio（接続先「その他」）で実機確認し、`watashi no namae ha nishiyama desu` → 「私の名前は西山です」、英単語・タイプミス混じりの `kore wo change shimasit` → 「これを変えました」、および追加候補での記号選択が正しく動作することを確認した（OpenAI・Google など全接続先・全アプリでの確認済みとは扱わない）。
+2026-12-29 の初期版では、利用者のABCへの切り替え確認後に開発署名した通常版へ入れ替え、LM Studio（接続先「その他」）で `watashi no namae ha nishiyama desu` → 「私の名前は西山です」、`kore wo change shimasit` → 「これを変えました」、および追加候補での記号選択を確認した。2026-12-30 の句読点対応・ローカル `max_tokens` / 未完結 JSON 候補救出の実機確認はこれから実施予定（全接続先・全アプリでの確認済みとは扱わない）。
 
 ## 同一プロバイダーでの自動判定と変換（#76）
 

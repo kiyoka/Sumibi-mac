@@ -145,4 +145,48 @@ final class RomajiToHiraganaTests: XCTestCase {
             "既に日本語です"
         )
     }
+
+    func testConvertPreservingEnglishHandlesPunctuationWhileProtectingURLsAndDomains() {
+        // 句読点・括弧を含むローマ字文がひらがなへ事前変換される。
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("gennzai,jituunnyouwokokoromiteimasu."),
+            "げんざい,じつうんようをこころみています."
+        )
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("gennzai、jituunnyouwokokoromiteimasu。"),
+            "げんざい、じつうんようをこころみています。"
+        )
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("konnitiha,genkidesuka"),
+            "こんにちは,げんきですか"
+        )
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("watashidesu.kyouhaiitenkidesu."),
+            "わたしです.きょうはいいてんきです."
+        )
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("(watashi) 「ohayou」 kore? sugoi!"),
+            "(わたし) 「おはよう」 これ? すごい!"
+        )
+        XCTAssertEqual(
+            RomajiToHiragana.convertPreservingEnglish("kore wo change shimasit."),
+            "これ を change shimasit."
+        )
+
+        // URL・メール・パス・識別子・ドメイン・拡張子・小数は誤変換せず保護する。
+        for protected in [
+            "https://example.com/watashi,desu.",
+            "user@example.com",
+            "sumibi.org",
+            "example.com",
+            "Conversion.swift",
+            "foo.ai",
+            "kiyoka.io",
+            "snake_case",
+            "Sources/SumibiCore/Conversion.swift",
+            "100.5",
+        ] {
+            XCTAssertEqual(RomajiToHiragana.convertPreservingEnglish(protected), protected)
+        }
+    }
 }

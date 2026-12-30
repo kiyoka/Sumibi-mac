@@ -215,7 +215,53 @@ public enum CandidateDecoder {
            let candidates = decodeJSON(String(trimmed[first ... last])) {
             return candidates
         }
+        if let recovered = recoverTruncatedCandidatesJSON(trimmed) {
+            return recovered
+        }
         return [trimmed]
+    }
+
+    /// `max_tokens` 到達などで `"candidates":[...` の途中で切れたJSONから、完結済みの候補文字列だけを回収する。
+    /// `"candidates"` JSONの開始を検出したが1件も完結していない場合は、壊れたJSON文字列を候補にしないよう空配列を返す。
+    private static func recoverTruncatedCandidatesJSON(_ text: String) -> [String]? {
+        guard let keyRange = text.range(of: "\"candidates\"") else { return nil }
+        guard let arrayStart = text[keyRange.upperBound...].firstIndex(of: "[") else { return nil }
+        var results: [String] = []
+        var index = text.index(after: arrayStart)
+        let decoder = JSONDecoder()
+
+        while index < text.endIndex {
+            let char = text[index]
+            if char == "]" { break }
+            if char == "\"" {
+                let start = index
+                index = text.index(after: index)
+                var escaped = false
+                var closed = false
+                while index < text.endIndex {
+                    let current = text[index]
+                    if escaped {
+                        escaped = false
+                    } else if current == "\\" {
+                        escaped = true
+                    } else if current == "\"" {
+                        let literal = String(text[start...index])
+                        if let data = literal.data(using: .utf8),
+                           let decoded = try? decoder.decode(String.self, from: data) {
+                            results.append(decoded)
+                        }
+                        closed = true
+                        index = text.index(after: index)
+                        break
+                    }
+                    index = text.index(after: index)
+                }
+                if !closed { break }
+            } else {
+                index = text.index(after: index)
+            }
+        }
+        return results
     }
 
     /// 空要素と重複を取り除き、必要な件数までに切り詰める。
